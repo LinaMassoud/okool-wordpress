@@ -32,12 +32,17 @@ function okool_register_news_type() {
 				'search_items'       => __( 'Search news', 'okool' ),
 				'not_found'          => __( 'No news articles found.', 'okool' ),
 				'not_found_in_trash' => __( 'No news articles in Trash.', 'okool' ),
+				'featured_image'        => __( 'Article image', 'okool' ),
+				'set_featured_image'    => __( 'Upload or choose article image', 'okool' ),
+				'remove_featured_image' => __( 'Remove article image', 'okool' ),
+				'use_featured_image'    => __( 'Use as article image', 'okool' ),
 			],
 			'public'        => true,
-			'show_in_rest'  => true,
+			// Edited on a form (the "Article" box) rather than the block editor, like Esnad.
+			'show_in_rest'  => false,
 			'menu_position' => 20,
 			'menu_icon'     => 'dashicons-megaphone',
-			'supports'      => [ 'title', 'editor', 'excerpt', 'thumbnail', 'revisions' ],
+			'supports'      => [ 'title', 'thumbnail', 'revisions' ],
 			'has_archive'   => 'news',
 			'rewrite'       => [
 				'slug'       => 'news',
@@ -423,87 +428,236 @@ function okool_news_ar( $post_id, $key ) {
 }
 
 /**
- * "Arabic version" box on the article screen.
+ * English | Arabic form, side by side, used on the News and Vacancies edit screens.
+ *
+ * Field types: text (one line), textarea, lines (textarea, one item per line), body (large textarea
+ * for article text). The English title is WordPress's own title field, so a `title` field appears
+ * in the Arabic column only.
+ *
+ * @param array<string, array{0: string, 1: string}> $fields Fields: key => [ label, type ].
+ * @param callable                                   $value  Returns a field's saved value: fn( $key, $lang ).
+ * @param string                                     $name   Form array name, e.g. okool_news.
+ * @param string                                     $intro  Note shown above the form.
  */
-function okool_news_ar_meta_box() {
+function okool_bilingual_fields( $fields, $value, $name, $intro ) {
+	echo '<style>
+		.okool-bi{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px 28px}
+		.okool-bi h3{margin:8px 0 0;font-size:15px}
+		.okool-bi label{display:block;font-weight:600;margin:14px 0 4px}
+		.okool-bi .description{margin-top:4px}
+		@media (max-width:1100px){.okool-bi{grid-template-columns:minmax(0,1fr)}}
+	</style>';
+	echo '<p class="description">' . esc_html( $intro ) . '</p>';
+	echo '<div class="okool-bi">';
+
+	foreach ( [ 'en' => __( 'English', 'okool' ), 'ar' => __( 'Arabic', 'okool' ) ] as $lang => $language ) {
+		$rtl = 'ar' === $lang;
+		printf( '<div%1$s><h3>%2$s</h3>', $rtl ? ' dir="rtl" lang="ar"' : ' dir="ltr"', esc_html( $language ) );
+
+		foreach ( $fields as $key => $field ) {
+			if ( 'title' === $key && ! $rtl ) {
+				continue;
+			}
+
+			$id         = $name . '_' . $key . '_' . $lang;
+			$field_name = $name . '[' . $key . '_' . $lang . ']';
+			$current    = (string) call_user_func( $value, $key, $lang );
+
+			printf( '<label for="%1$s">%2$s</label>', esc_attr( $id ), esc_html( $field[0] ) );
+
+			if ( 'text' === $field[1] ) {
+				printf( '<input type="text" class="widefat" id="%1$s" name="%2$s" value="%3$s">', esc_attr( $id ), esc_attr( $field_name ), esc_attr( $current ) );
+			} else {
+				$rows = [
+					'lines' => 7,
+					'body'  => 18,
+				];
+				printf( '<textarea class="widefat" rows="%4$d" id="%1$s" name="%2$s">%3$s</textarea>', esc_attr( $id ), esc_attr( $field_name ), esc_textarea( $current ), isset( $rows[ $field[1] ] ) ? $rows[ $field[1] ] : 3 );
+			}
+		}
+
+		echo '</div>';
+	}
+
+	echo '</div>';
+}
+
+/**
+ * The submitted English | Arabic form for a post, or null when it was not submitted with a valid nonce
+ * (quick edit, autosave, imports and code that inserts posts are left alone).
+ *
+ * @param string $name    Form array name.
+ * @param int    $post_id Post ID.
+ * @return array<string, mixed>|null Unslashed values.
+ */
+function okool_bilingual_input( $name, $post_id ) {
+	$nonce = '_' . $name . '_nonce';
+
+	if (
+		( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE )
+		|| ! $post_id
+		|| ! isset( $_POST[ $nonce ], $_POST[ $name ] )
+		|| ! wp_verify_nonce( sanitize_key( wp_unslash( $_POST[ $nonce ] ) ), $name )
+		|| ! current_user_can( 'edit_post', $post_id )
+	) {
+		return null;
+	}
+
+	$input = wp_unslash( $_POST[ $name ] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- callers sanitize each field.
+
+	return is_array( $input ) ? $input : null;
+}
+
+/**
+ * Rich text as the current user may save it (the same rule WordPress applies to post content).
+ *
+ * @param string $html Submitted HTML.
+ * @return string
+ */
+function okool_clean_rich_text( $html ) {
+	return current_user_can( 'unfiltered_html' ) ? (string) $html : wp_kses_post( (string) $html );
+}
+
+/**
+ * Save a value as post meta, or remove it when empty.
+ *
+ * @param int    $post_id Post ID.
+ * @param string $meta    Meta key.
+ * @param string $value   Unslashed value.
+ */
+function okool_update_or_delete_meta( $post_id, $meta, $value ) {
+	if ( '' === trim( $value ) ) {
+		delete_post_meta( $post_id, $meta );
+	} else {
+		update_post_meta( $post_id, $meta, wp_slash( $value ) );
+	}
+}
+
+/**
+ * News article fields: key => [ label, type ].
+ *
+ * @return array<string, array{0: string, 1: string}>
+ */
+function okool_news_fields() {
+	return [
+		'title'   => [ __( 'Title', 'okool' ), 'text' ],
+		'excerpt' => [ __( 'Summary (shown on the News listing card)', 'okool' ), 'textarea' ],
+		'content' => [ __( 'Article text — blank line between paragraphs; start a paragraph with "## Heading" for a section title; start lines with "- " for a bullet list', 'okool' ), 'body' ],
+	];
+}
+
+/**
+ * Saved value of a news field: English lives in the post itself, Arabic in post meta.
+ *
+ * @param WP_Post $post News article.
+ * @param string  $key  title, excerpt or content.
+ * @param string  $lang en or ar.
+ * @return string
+ */
+function okool_news_value( $post, $key, $lang ) {
+	if ( 'en' === $lang ) {
+		return (string) $post->{'post_' . $key};
+	}
+
+	return (string) get_post_meta( $post->ID, okool_news_ar_fields()[ $key ]['meta'], true );
+}
+
+/**
+ * "Article" box: English and Arabic fields side by side.
+ */
+function okool_news_meta_box() {
 	add_meta_box(
-		'okool-news-ar',
-		__( 'Arabic version', 'okool' ),
+		'okool-news-text',
+		__( 'Article', 'okool' ),
 		static function ( $post ) {
-			$fields = okool_news_ar_fields();
-			wp_nonce_field( 'okool_news_ar', '_okool_news_ar_nonce' );
-
-			echo '<p>' . esc_html__( 'Shown when visitors switch the site to Arabic. Leave a field empty to show the English text instead.', 'okool' ) . '</p>';
-
-			printf(
-				'<p><label for="okool-ar-title"><strong>%1$s</strong></label><br><input type="text" id="okool-ar-title" name="okool_ar[title]" value="%2$s" dir="rtl" lang="ar" class="widefat"></p>',
-				esc_html( $fields['title']['label'] ),
-				esc_attr( get_post_meta( $post->ID, $fields['title']['meta'], true ) )
-			);
-			printf(
-				'<p><label for="okool-ar-excerpt"><strong>%1$s</strong></label><br><textarea id="okool-ar-excerpt" name="okool_ar[excerpt]" rows="3" dir="rtl" lang="ar" class="widefat">%2$s</textarea></p>',
-				esc_html( $fields['excerpt']['label'] ),
-				esc_textarea( get_post_meta( $post->ID, $fields['excerpt']['meta'], true ) )
-			);
-			echo '<p><strong>' . esc_html( $fields['content']['label'] ) . '</strong></p>';
-			wp_editor(
-				(string) get_post_meta( $post->ID, $fields['content']['meta'], true ),
-				'okool_ar_content',
-				[
-					'textarea_name' => 'okool_ar[content]',
-					'textarea_rows' => 14,
-					'media_buttons' => false,
-				]
+			wp_nonce_field( 'okool_news', '_okool_news_nonce' );
+			okool_bilingual_fields(
+				okool_news_fields(),
+				static function ( $key, $lang ) use ( $post ) {
+					return okool_news_value( $post, $key, $lang );
+				},
+				'okool_news',
+				__( 'The English title is the title above. Arabic fields left empty show the English text. The article picture is set in "Article image" on the right.', 'okool' )
 			);
 		},
-		okool_ar_post_types(),
+		OKOOL_NEWS_TYPE,
 		'normal',
 		'high'
 	);
 }
-add_action( 'add_meta_boxes', 'okool_news_ar_meta_box' );
+add_action( 'add_meta_boxes_' . OKOOL_NEWS_TYPE, 'okool_news_meta_box' );
 
 /**
- * Save the Arabic version.
+ * English summary and text are the post's own excerpt and content.
+ *
+ * @param array<string, mixed> $data    Slashed post data.
+ * @param array<string, mixed> $postarr Submitted post array.
+ * @return array<string, mixed>
+ */
+function okool_news_save_english( $data, $postarr ) {
+	if ( OKOOL_NEWS_TYPE !== $data['post_type'] ) {
+		return $data;
+	}
+
+	$input = okool_bilingual_input( 'okool_news', isset( $postarr['ID'] ) ? (int) $postarr['ID'] : 0 );
+
+	if ( null === $input ) {
+		return $data;
+	}
+
+	if ( isset( $input['excerpt_en'] ) ) {
+		$data['post_excerpt'] = wp_slash( sanitize_textarea_field( $input['excerpt_en'] ) );
+	}
+	if ( isset( $input['content_en'] ) ) {
+		$data['post_content'] = wp_slash( okool_clean_rich_text( $input['content_en'] ) );
+	}
+
+	return $data;
+}
+add_filter( 'wp_insert_post_data', 'okool_news_save_english', 10, 2 );
+
+/**
+ * Save the Arabic title, summary and text.
  *
  * @param int $post_id Post ID.
  */
-function okool_news_save_ar( $post_id ) {
-	if (
-		( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE )
-		|| ! isset( $_POST['_okool_news_ar_nonce'], $_POST['okool_ar'] )
-		|| ! wp_verify_nonce( sanitize_key( wp_unslash( $_POST['_okool_news_ar_nonce'] ) ), 'okool_news_ar' )
-		|| ! current_user_can( 'edit_post', $post_id )
-	) {
+function okool_news_save_arabic( $post_id ) {
+	$input = okool_bilingual_input( 'okool_news', $post_id );
+
+	if ( null === $input ) {
 		return;
 	}
 
-	$input = wp_unslash( $_POST['okool_ar'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized per field below.
-	$input = is_array( $input ) ? $input : [];
-
 	$values = [
-		'title'   => sanitize_text_field( isset( $input['title'] ) ? $input['title'] : '' ),
-		'excerpt' => sanitize_textarea_field( isset( $input['excerpt'] ) ? $input['excerpt'] : '' ),
-		'content' => wp_kses_post( isset( $input['content'] ) ? $input['content'] : '' ),
+		'title'   => sanitize_text_field( isset( $input['title_ar'] ) ? $input['title_ar'] : '' ),
+		'excerpt' => sanitize_textarea_field( isset( $input['excerpt_ar'] ) ? $input['excerpt_ar'] : '' ),
+		'content' => okool_clean_rich_text( isset( $input['content_ar'] ) ? $input['content_ar'] : '' ),
 	];
 
 	foreach ( okool_news_ar_fields() as $key => $field ) {
-		if ( '' === trim( $values[ $key ] ) ) {
-			delete_post_meta( $post_id, $field['meta'] );
-		} else {
-			update_post_meta( $post_id, $field['meta'], wp_slash( $values[ $key ] ) );
-		}
+		okool_update_or_delete_meta( $post_id, $field['meta'], $values[ $key ] );
 	}
 }
+add_action( 'save_post_' . OKOOL_NEWS_TYPE, 'okool_news_save_arabic' );
+
 /**
- * Hook the Arabic save handler for every post type with an Arabic version.
+ * Title placeholder on the News and Vacancies screens.
+ *
+ * @param string  $text Placeholder.
+ * @param WP_Post $post Post.
+ * @return string
  */
-function okool_ar_register_save() {
-	foreach ( okool_ar_post_types() as $type ) {
-		add_action( 'save_post_' . $type, 'okool_news_save_ar' );
+function okool_title_placeholder( $text, $post ) {
+	if ( OKOOL_NEWS_TYPE === $post->post_type ) {
+		return __( 'Article title (English)', 'okool' );
 	}
+	if ( defined( 'OKOOL_VACANCY_TYPE' ) && OKOOL_VACANCY_TYPE === $post->post_type ) {
+		return __( 'Job title (English)', 'okool' );
+	}
+
+	return $text;
 }
-add_action( 'init', 'okool_ar_register_save', 40 );
+add_filter( 'enter_title_here', 'okool_title_placeholder', 10, 2 );
 
 /**
  * Arabic article title.
@@ -557,3 +711,187 @@ function okool_news_ar_content( $content ) {
 	return '' !== $ar ? $ar : $content;
 }
 add_filter( 'the_content', 'okool_news_ar_content', 1 );
+
+/**
+ * Whether article text is HTML (written before the plain-text format, or with pictures/tables)
+ * rather than the plain-text format.
+ *
+ * @param string $text Article text.
+ * @return bool
+ */
+function okool_news_is_html( $text ) {
+	return (bool) preg_match( '#<(p|h[1-6]|ul|ol|div|figure|img|table|blockquote|iframe|video|hr)\b#i', $text );
+}
+
+/**
+ * Article text to HTML: a blank line separates paragraphs, a line starting with "## " is a section
+ * heading, and lines starting with "- " become a bullet list.
+ * Links and bold/italic written as HTML are kept.
+ *
+ * @param string $text Article text.
+ * @return string
+ */
+function okool_news_format( $text ) {
+	$inline = [
+		'a'      => [
+			'href'   => true,
+			'target' => true,
+			'rel'    => true,
+		],
+		'strong' => [],
+		'b'      => [],
+		'em'     => [],
+		'i'      => [],
+	];
+	$html   = [];
+
+	foreach ( preg_split( '/\R\s*\R/u', trim( $text ) ) as $block ) {
+		$lines = array_values( array_filter( array_map( 'trim', preg_split( '/\R/u', $block ) ), 'strlen' ) );
+
+		$list = [];
+		$para = [];
+		$flush = static function () use ( &$list, &$para, &$html, $inline ) {
+			if ( $para ) {
+				$html[] = '<p>' . implode( "<br>\n", array_map( static function ( $line ) use ( $inline ) {
+					return wp_kses( $line, $inline );
+				}, $para ) ) . '</p>';
+			}
+			if ( $list ) {
+				$html[] = '<ul><li>' . implode( '</li><li>', array_map( static function ( $line ) use ( $inline ) {
+					return wp_kses( $line, $inline );
+				}, $list ) ) . '</li></ul>';
+			}
+			$list = [];
+			$para = [];
+		};
+
+		foreach ( $lines as $line ) {
+			if ( 0 === strpos( $line, '## ' ) ) {
+				$flush();
+				$html[] = '<h2>' . wp_kses( trim( substr( $line, 3 ) ), $inline ) . '</h2>';
+			} elseif ( 0 === strpos( $line, '- ' ) ) {
+				if ( $para ) {
+					$flush();
+				}
+				$list[] = trim( substr( $line, 2 ) );
+			} else {
+				if ( $list ) {
+					$flush();
+				}
+				$para[] = $line;
+			}
+		}
+		$flush();
+	}
+
+	return implode( "\n", $html );
+}
+
+/**
+ * Show plain-text articles as headings, paragraphs and lists (HTML articles are left as they are).
+ * Runs after the Arabic text is swapped in (1) and before WordPress's own formatting (10).
+ *
+ * @param string $content Content.
+ * @return string
+ */
+function okool_news_format_content( $content ) {
+	if ( OKOOL_NEWS_TYPE !== get_post_type() || '' === trim( $content ) || okool_news_is_html( $content ) ) {
+		return $content;
+	}
+
+	return okool_news_format( $content );
+}
+add_filter( 'the_content', 'okool_news_format_content', 2 );
+
+/**
+ * HTML article text to the plain-text format, or null when it holds something the format cannot
+ * keep (pictures, tables, embeds, quotes), in which case it is left as HTML.
+ *
+ * @param string $html Article HTML.
+ * @return string|null
+ */
+function okool_news_html_to_text( $html ) {
+	if ( preg_match( '#<(img|figure|table|iframe|video|audio|blockquote|pre|ol)\b#i', $html ) ) {
+		return null;
+	}
+
+	$text = preg_replace( '/<!--.*?-->/s', '', $html );
+	$text = preg_replace_callback(
+		'#<h[1-6][^>]*>(.*?)</h[1-6]>#is',
+		static function ( $m ) {
+			return "\n\n## " . trim( preg_replace( '/\s+/', ' ', wp_strip_all_tags( $m[1] ) ) ) . "\n";
+		},
+		$text
+	);
+	$text = preg_replace( '#<li[^>]*>#i', "\n- ", $text );
+	$text = preg_replace( '#</(p|ul|div)>#i', "\n\n", $text );
+	$text = preg_replace( '#<br\s*/?>#i', "\n", $text );
+	$text = wp_kses(
+		$text,
+		[
+			'a'      => [
+				'href'   => true,
+				'target' => true,
+				'rel'    => true,
+			],
+			'strong' => [],
+			'b'      => [],
+			'em'     => [],
+			'i'      => [],
+		]
+	);
+	$text = html_entity_decode( $text, ENT_QUOTES, 'UTF-8' );
+	$text = preg_replace( "/[ \t]*\n[ \t]*/", "\n", $text );
+	// A heading and the paragraph after it form one block, as the format expects.
+	$text = preg_replace( "/^(## [^\n]*)\n{2,}/m", "$1\n", $text );
+
+	return trim( preg_replace( "/\n{3,}/", "\n\n", $text ) );
+}
+
+/**
+ * One-time conversion of existing articles (English and Arabic text) to the plain-text format, so
+ * the "Article text" boxes show readable text. Articles with pictures or tables are left as HTML
+ * and still display as before.
+ */
+function okool_news_convert_to_text() {
+	global $wpdb;
+
+	$marker = 'okool_news_text_v1';
+
+	if ( wp_installing() || get_option( $marker ) ) {
+		return;
+	}
+
+	update_option( $marker, '1', false );
+
+	$posts = get_posts(
+		[
+			'post_type'      => OKOOL_NEWS_TYPE,
+			'post_status'    => 'any',
+			'posts_per_page' => -1,
+		]
+	);
+
+	foreach ( $posts as $post ) {
+		if ( okool_news_is_html( $post->post_content ) ) {
+			$text = okool_news_html_to_text( $post->post_content );
+
+			if ( null !== $text ) {
+				$wpdb->update( $wpdb->posts, [ 'post_content' => $text ], [ 'ID' => $post->ID ] ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+				clean_post_cache( $post->ID );
+			}
+		}
+
+		$ar = (string) get_post_meta( $post->ID, '_okool_ar_content', true );
+
+		if ( okool_news_is_html( $ar ) ) {
+			$text = okool_news_html_to_text( $ar );
+
+			if ( null !== $text ) {
+				update_post_meta( $post->ID, '_okool_ar_content', wp_slash( $text ) );
+			}
+		}
+	}
+}
+// After the sample articles are added (31), so they are converted too.
+add_action( 'init', 'okool_news_convert_to_text', 32 );

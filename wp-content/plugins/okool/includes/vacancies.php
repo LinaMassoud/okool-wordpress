@@ -2,8 +2,9 @@
 /**
  * Vacancies: listed at /careers/vacancies/ (Figma 697:579) with a page per role.
  *
- * Each vacancy has a department, location and job type; title, summary (excerpt) and
- * description come from the editor, with an Arabic version in the shared "Arabic version" box.
+ * Each vacancy has a department, location and job type (sidebar), and English and Arabic text
+ * edited side by side in the "Vacancy details" box: title, summary, about the role,
+ * responsibilities and requirements (one per line).
  *
  * @package Okool
  */
@@ -76,10 +77,11 @@ function okool_register_vacancy_type() {
 				'not_found_in_trash' => __( 'No vacancies in Trash.', 'okool' ),
 			],
 			'public'        => true,
-			'show_in_rest'  => true,
+			// Edited on a form (the "Vacancy details" box) rather than the block editor, like Esnad.
+			'show_in_rest'  => false,
 			'menu_position' => 21,
 			'menu_icon'     => 'dashicons-id-alt',
-			'supports'      => [ 'title', 'editor', 'excerpt', 'revisions' ],
+			'supports'      => [ 'title', 'revisions' ],
 			'has_archive'   => 'careers/vacancies',
 			'rewrite'       => [
 				'slug'       => 'careers/vacancies',
@@ -181,15 +183,96 @@ function okool_vacancy_meta( $post_id ) {
 }
 
 /**
- * "Role details" box: department, location and job type.
+ * Vacancy text fields, in English and Arabic: key => [ label, type ].
+ *
+ * @return array<string, array{0: string, 1: string}>
+ */
+function okool_vacancy_fields() {
+	return [
+		'title'            => [ __( 'Job title', 'okool' ), 'text' ],
+		'excerpt'          => [ __( 'Summary (listing card and Overview)', 'okool' ), 'textarea' ],
+		'about'            => [ __( 'About the role (optional)', 'okool' ), 'textarea' ],
+		'responsibilities' => [ __( 'Responsibilities (one per line)', 'okool' ), 'lines' ],
+		'requirements'     => [ __( 'Requirements (one per line)', 'okool' ), 'lines' ],
+	];
+}
+
+/**
+ * Saved value of a vacancy field, without falling back to English.
+ *
+ * English title and summary are the post's own title and excerpt; the Arabic ones use the same
+ * meta as News, so the site's Arabic title and summary filters apply to vacancies too.
+ *
+ * @param WP_Post $post Vacancy.
+ * @param string  $key  Field key.
+ * @param string  $lang en or ar.
+ * @return string
+ */
+function okool_vacancy_value( $post, $key, $lang ) {
+	if ( 'title' === $key || 'excerpt' === $key ) {
+		return 'en' === $lang
+			? (string) $post->{'post_' . $key}
+			: (string) get_post_meta( $post->ID, '_okool_ar_' . $key, true );
+	}
+
+	return (string) get_post_meta( $post->ID, '_okool_vac_' . $key . '_' . $lang, true );
+}
+
+/**
+ * About the role, responsibilities and requirements in the page language (Arabic falls back to English).
+ *
+ * @param int $post_id Vacancy ID.
+ * @return array{about: string, responsibilities: string[], requirements: string[], empty: bool}
+ */
+function okool_vacancy_details( $post_id ) {
+	$post = get_post( $post_id );
+	$lang = okool_is_ar() ? 'ar' : 'en';
+	$out  = [ 'empty' => true ];
+
+	foreach ( [ 'about', 'responsibilities', 'requirements' ] as $key ) {
+		$value = $post ? okool_vacancy_value( $post, $key, $lang ) : '';
+
+		if ( '' === trim( $value ) && 'ar' === $lang && $post ) {
+			$value = okool_vacancy_value( $post, $key, 'en' );
+		}
+
+		$out[ $key ] = 'about' === $key
+			? trim( $value )
+			: array_values( array_filter( array_map( 'trim', explode( "\n", $value ) ), 'strlen' ) );
+
+		$out['empty'] = $out['empty'] && empty( $out[ $key ] );
+	}
+
+	return $out;
+}
+
+/**
+ * Vacancy edit screen: "Vacancy details" (English | Arabic text) and "Role details" (sidebar).
  */
 function okool_vacancy_meta_box() {
+	add_meta_box(
+		'okool-vacancy-text',
+		__( 'Vacancy details', 'okool' ),
+		static function ( $post ) {
+			wp_nonce_field( 'okool_vacancy', '_okool_vacancy_nonce' );
+			okool_bilingual_fields(
+				okool_vacancy_fields(),
+				static function ( $key, $lang ) use ( $post ) {
+					return okool_vacancy_value( $post, $key, $lang );
+				},
+				'okool_vacancy',
+				__( 'The English job title is the title above. Arabic fields left empty show the English text.', 'okool' )
+			);
+		},
+		OKOOL_VACANCY_TYPE,
+		'normal',
+		'high'
+	);
+
 	add_meta_box(
 		'okool-vacancy-details',
 		__( 'Role details', 'okool' ),
 		static function ( $post ) {
-			wp_nonce_field( 'okool_vacancy_details', '_okool_vacancy_nonce' );
-
 			$fields = [
 				'_okool_department' => [ __( 'Department', 'okool' ), wp_list_pluck( okool_vacancy_departments(), 0 ) ],
 				'_okool_location'   => [ __( 'Location', 'okool' ), okool_vacancy_locations() ],
@@ -204,8 +287,6 @@ function okool_vacancy_meta_box() {
 				}
 				echo '</select></p>';
 			}
-
-			echo '<p class="description">' . esc_html__( 'The summary shown on the listing card comes from the Excerpt field.', 'okool' ) . '</p>';
 		},
 		OKOOL_VACANCY_TYPE,
 		'side',
@@ -215,21 +296,39 @@ function okool_vacancy_meta_box() {
 add_action( 'add_meta_boxes_' . OKOOL_VACANCY_TYPE, 'okool_vacancy_meta_box' );
 
 /**
- * Save the role details.
+ * The English summary is the post's own excerpt.
+ *
+ * @param array<string, mixed> $data    Slashed post data.
+ * @param array<string, mixed> $postarr Submitted post array.
+ * @return array<string, mixed>
+ */
+function okool_vacancy_save_excerpt( $data, $postarr ) {
+	if ( OKOOL_VACANCY_TYPE !== $data['post_type'] ) {
+		return $data;
+	}
+
+	$input = okool_bilingual_input( 'okool_vacancy', isset( $postarr['ID'] ) ? (int) $postarr['ID'] : 0 );
+
+	if ( null !== $input && isset( $input['excerpt_en'] ) ) {
+		$data['post_excerpt'] = wp_slash( sanitize_textarea_field( $input['excerpt_en'] ) );
+	}
+
+	return $data;
+}
+add_filter( 'wp_insert_post_data', 'okool_vacancy_save_excerpt', 10, 2 );
+
+/**
+ * Save the role details and the vacancy text.
  *
  * @param int $post_id Post ID.
  */
 function okool_vacancy_save( $post_id ) {
-	if (
-		( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE )
-		|| ! isset( $_POST['_okool_vacancy_nonce'], $_POST['okool_vacancy'] )
-		|| ! wp_verify_nonce( sanitize_key( wp_unslash( $_POST['_okool_vacancy_nonce'] ) ), 'okool_vacancy_details' )
-		|| ! current_user_can( 'edit_post', $post_id )
-	) {
+	$input = okool_bilingual_input( 'okool_vacancy', $post_id );
+
+	if ( null === $input ) {
 		return;
 	}
 
-	$input   = wp_unslash( $_POST['okool_vacancy'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- each value is checked against a fixed list.
 	$allowed = [
 		'_okool_department' => okool_vacancy_departments(),
 		'_okool_location'   => okool_vacancy_locations(),
@@ -243,8 +342,131 @@ function okool_vacancy_save( $post_id ) {
 			update_post_meta( $post_id, $key, $value );
 		}
 	}
+
+	foreach ( okool_vacancy_fields() as $key => $field ) {
+		foreach ( [ 'en', 'ar' ] as $lang ) {
+			$name = $key . '_' . $lang;
+
+			// English title and summary are saved with the post itself.
+			if ( ! isset( $input[ $name ] ) || ( 'en' === $lang && in_array( $key, [ 'title', 'excerpt' ], true ) ) ) {
+				continue;
+			}
+
+			$value = 'text' === $field[1] ? sanitize_text_field( $input[ $name ] ) : sanitize_textarea_field( $input[ $name ] );
+			$meta  = in_array( $key, [ 'title', 'excerpt' ], true ) ? '_okool_ar_' . $key : '_okool_vac_' . $name;
+
+			okool_update_or_delete_meta( $post_id, $meta, $value );
+		}
+	}
 }
 add_action( 'save_post_' . OKOOL_VACANCY_TYPE, 'okool_vacancy_save' );
+
+/**
+ * Plain text from HTML: paragraphs and line breaks become new lines.
+ *
+ * @param string $html HTML.
+ * @return string
+ */
+function okool_vacancy_html_text( $html ) {
+	$html = preg_replace( '#<br\s*/?>|</(p|div|li|h[1-6])>#i', "\n\n", (string) $html );
+	$text = html_entity_decode( wp_strip_all_tags( $html ), ENT_QUOTES, 'UTF-8' );
+	$text = preg_replace( "/[ \t]*\n[ \t]*/", "\n", $text );
+
+	return trim( preg_replace( "/\n{3,}/", "\n\n", $text ) );
+}
+
+/**
+ * Split a vacancy description written in the editor into about / responsibilities / requirements.
+ *
+ * Lists under a "Responsibilities" or "Requirements" (or "Qualifications") heading become one item
+ * per line; everything else is kept as "About the role" text.
+ *
+ * @param string $html Description HTML.
+ * @return array{about: string, responsibilities: string, requirements: string}
+ */
+function okool_vacancy_parse_html( $html ) {
+	$out   = [
+		'about'            => '',
+		'responsibilities' => '',
+		'requirements'     => '',
+	];
+	$parts = preg_split( '#<h[1-6][^>]*>(.*?)</h[1-6]>#is', (string) $html, -1, PREG_SPLIT_DELIM_CAPTURE );
+	$about = [ okool_vacancy_html_text( $parts[0] ) ];
+
+	for ( $i = 1, $n = count( $parts ); $i < $n; $i += 2 ) {
+		$heading = trim( html_entity_decode( wp_strip_all_tags( $parts[ $i ] ), ENT_QUOTES, 'UTF-8' ) );
+		$body    = isset( $parts[ $i + 1 ] ) ? $parts[ $i + 1 ] : '';
+		$key     = '';
+
+		if ( preg_match( '/responsib|duties|مسؤوليات|المهام/iu', $heading ) ) {
+			$key = 'responsibilities';
+		} elseif ( preg_match( '/requir|qualif|متطلبات|مؤهلات/iu', $heading ) ) {
+			$key = 'requirements';
+		}
+
+		if ( $key && '' === $out[ $key ] && preg_match_all( '#<li[^>]*>(.*?)</li>#is', $body, $items ) ) {
+			$lines = array_map(
+				static function ( $item ) {
+					return trim( preg_replace( '/\s+/u', ' ', okool_vacancy_html_text( $item ) ) );
+				},
+				$items[1]
+			);
+
+			$out[ $key ] = implode( "\n", array_filter( $lines, 'strlen' ) );
+			$about[]     = okool_vacancy_html_text( preg_replace( '#<(ul|ol)[^>]*>.*?</\1>#is', '', $body ) );
+		} else {
+			$about[] = trim( $heading . "\n\n" . okool_vacancy_html_text( $body ) );
+		}
+	}
+
+	$out['about'] = implode( "\n\n", array_filter( $about, 'strlen' ) );
+
+	return $out;
+}
+
+/**
+ * One-time conversion: vacancies written in the old editor get their description split into the
+ * new fields (English from the post content, Arabic from the old Arabic text). Fields that already
+ * have a value are left alone, and the old text stays in the database.
+ */
+function okool_vacancy_migrate_content() {
+	$marker = 'okool_vacancy_fields_v1';
+
+	if ( wp_installing() || get_option( $marker ) ) {
+		return;
+	}
+
+	update_option( $marker, '1', false );
+
+	$posts = get_posts(
+		[
+			'post_type'      => OKOOL_VACANCY_TYPE,
+			'post_status'    => 'any',
+			'posts_per_page' => -1,
+		]
+	);
+
+	foreach ( $posts as $post ) {
+		$sources = [
+			'en' => $post->post_content,
+			'ar' => (string) get_post_meta( $post->ID, '_okool_ar_content', true ),
+		];
+
+		foreach ( $sources as $lang => $html ) {
+			if ( '' === trim( $html ) ) {
+				continue;
+			}
+
+			foreach ( okool_vacancy_parse_html( $html ) as $key => $value ) {
+				if ( '' !== $value && '' === okool_vacancy_value( $post, $key, $lang ) ) {
+					update_post_meta( $post->ID, '_okool_vac_' . $key . '_' . $lang, wp_slash( $value ) );
+				}
+			}
+		}
+	}
+}
+// After the starter vacancies are added (31), so they are converted too.
+add_action( 'init', 'okool_vacancy_migrate_content', 32 );
 
 /**
  * Admin list columns.

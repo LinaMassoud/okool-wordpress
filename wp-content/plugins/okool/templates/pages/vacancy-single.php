@@ -40,7 +40,34 @@ while ( have_posts() ) :
 					<p class="vac-detail__overview"><?php echo esc_html( get_the_excerpt() ); ?></p>
 				<?php endif; ?>
 				<div class="vac-detail__content">
-					<?php the_content(); ?>
+					<?php
+					$details = okool_vacancy_details( get_the_ID() );
+
+					if ( $details['empty'] ) {
+						// A vacancy not yet converted to the form fields.
+						the_content();
+					} else {
+						if ( '' !== $details['about'] ) {
+							echo '<h2>' . esc_html__( 'About the role', 'okool' ) . '</h2>';
+							echo wp_kses_post( wpautop( esc_html( $details['about'] ) ) );
+						}
+
+						$lists = [
+							'responsibilities' => __( 'Responsibilities', 'okool' ),
+							'requirements'     => __( 'Requirements', 'okool' ),
+						];
+
+						foreach ( $lists as $key => $heading ) {
+							if ( $details[ $key ] ) {
+								echo '<h2>' . esc_html( $heading ) . '</h2><ul>';
+								foreach ( $details[ $key ] as $item ) {
+									echo '<li>' . esc_html( $item ) . '</li>';
+								}
+								echo '</ul>';
+							}
+						}
+					}
+					?>
 				</div>
 			</article>
 

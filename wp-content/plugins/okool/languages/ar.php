@@ -443,4 +443,8 @@ return [
 	'Yes. OKOOL supports businesses and event organizers with security personnel, site supervision, access control, and structured security procedures tailored to their operational needs and site requirements.' => 'نعم، يمكن لعقول توفير كوادر أمنية وإشراف ميداني وتنظيم نقاط الدخول وفق متطلبات المواقع والفعاليات، وفي حدود نطاق التراخيص والقدرات التشغيلية المعتمدة.',
 	'How does OKOOL ensure effective security management and site protection?' => 'كيف تدعم عقول أمن المواقع وحماية الممتلكات؟',
 	'OKOOL supports effective security operations through personnel deployment, site supervision, regular patrolling, incident reporting, and established operating procedures aligned with each facility’s security requirements.' => 'تعتمد عقول على كوادر أمنية مؤهلة ودوريات منتظمة وإشراف ميداني وتقارير للحوادث، إلى جانب إجراءات تشغيلية تتناسب مع طبيعة كل موقع ومتطلباته الأمنية.',
+	// Vacancy page headings.
+	'About the role'                             => 'عن الوظيفة',
+	'Responsibilities'                           => 'المسؤوليات',
+	'Requirements'                               => 'المتطلبات',
 ];
