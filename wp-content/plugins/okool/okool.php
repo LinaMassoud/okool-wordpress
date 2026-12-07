@@ -266,6 +266,15 @@ function okool_enqueue_assets() {
 		$deps[] = 'okool';
 	}
 
+	// Arabic typeface. unicode-range means pages only download the glyphs they use.
+	wp_enqueue_style(
+		'okool-tajawal',
+		'https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap',
+		[],
+		null
+	);
+	$deps[] = 'okool-tajawal';
+
 	wp_enqueue_style(
 		'okool-pages',
 		OKOOL_URL . 'assets/css/okool.css',

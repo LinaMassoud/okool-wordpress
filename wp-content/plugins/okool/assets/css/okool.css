@@ -3421,7 +3421,17 @@ body:is(.okool-news-single, .okool-vacancy-single) .news-more > h2 {
 [dir="rtl"] .header-actions { margin-left: 0; margin-right: auto; }
 [dir="rtl"] .nav-drop__icon { margin-left: 0; margin-right: 5px; }
 [dir="rtl"] .nav-drop__panel { transform: translateX(-70%); }
-[dir="rtl"] .header-lang[lang="en"] { font-family: var(--sans); }
+[dir="rtl"] .header-lang[lang="en"] { font-family: Arial, sans-serif; }
+
+/* Arabic text uses Tajawal: whole RTL pages, plus Arabic snippets on English pages. */
+[dir="rtl"],
+[lang="ar"] {
+  --serif: "Tajawal", Arial, sans-serif;
+  --sans: "Tajawal", Arial, sans-serif;
+}
+[dir="rtl"] body,
+[lang="ar"],
+[dir="rtl"] :is(.hero__bar, .stats strong, button, input, select, textarea) { font-family: var(--sans); }
 
 /* Numbers such as "13+" keep their left-to-right order. */
 [dir="rtl"] :is(.stats, .about-stats) strong { direction: ltr; unicode-bidi: isolate; }
