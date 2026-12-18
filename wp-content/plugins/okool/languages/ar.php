@@ -63,7 +63,7 @@ return [
 
 	// Home.
 	'Integrated services. One accountable partner.' => 'خدمات متكاملة. شريك واحد يتحمّل المسؤولية.',
-	'Workforce Solutions,<br>Facilities Management <span class="amp">&amp;</span><br>Security Services in the<br>UAE' => 'حلول القوى العاملة<br>وإدارة المرافق<br>وخدمات حراسة المباني والمرافق<br>في الإمارات',
+	'Workforce Solutions,<br>Facilities Management <span class="amp">&amp;</span><br>Security Services' => 'حلول القوى العاملة<br>وإدارة المرافق<br>وخدمات حراسة المباني والمرافق',
 	'OKOOL is a UAE-based integrated services company providing Workforce Solutions, Facilities Management and Security Services through one accountable operational platform.' => 'تقدم عقول حلولاً متكاملة للقوى العاملة وإدارة المرافق وخدمات حراسة المباني والمرافق، من خلال منظومة تشغيلية موحّدة تجمع بين الخبرة المحلية والكفاءة التشغيلية، لمساعدة المؤسسات على إدارة أعمالها بثقة وكفاءة.',
 	'Explore Our Services'                       => 'استكشف خدماتنا',
 	'Professional team planning together'        => 'فريق محترف يخطط معًا',
@@ -72,7 +72,7 @@ return [
 	'Call OKOOL on +971 4 874 5445'              => 'اتصل بعقول على ‎+971 4 874 5445',
 	'Colleagues shaking hands in a meeting'      => 'زملاء يتصافحون خلال اجتماع',
 	'Your operations. Our integrated support.'   => 'خبرة محلية. خدمات متكاملة.',
-	'OKOOL is a UAE-based integrated services company supporting government, semi-government and private-sector organizations. We combine local market experience, scalable workforce capability and compliance-led delivery to help clients operate safely, efficiently and confidently.' => 'عقول شركة إماراتية متخصصة في تقديم حلول القوى العاملة وإدارة المرافق وخدمات حراسة المباني والمرافق للمؤسسات الحكومية وشبه الحكومية والقطاع الخاص. نجمع بين الخبرة في السوق الإماراتي والقدرات التشغيلية المتخصصة لتقديم خدمات مرنة وموثوقة، تساعد عملاءنا على رفع كفاءة عملياتهم وضمان استمرارية أعمالهم.',
+	'OKOOL is a UAE-based integrated services company supporting government, semi-government and private-sector organizations. We combine local market experience, scalable workforce capability and compliance-led delivery to help clients operate safely, efficiently and confidently.' => 'عقول شركة إماراتية متخصصة في تقديم حلول القوى العاملة وإدارة المرافق وخدمات حراسة المباني والمرافق للمؤسسات الحكومية وشبه الحكومية والقطاع الخاص. نجمع بين الخبرة في السوق الإماراتي والقدرات التشغيلية المتخصصة لتقديم خدمات مرنة وموثوقة، نساعد عملاءنا على رفع كفاءة عملياتهم وضمان استمرارية أعمالهم.',
 	'Discover OKOOL'                             => 'تعرّف على عقول',
 	'Our Service'                                => 'خدماتنا',
 	'Workforce planning meeting'                 => 'اجتماع لتخطيط القوى العاملة',
@@ -183,7 +183,7 @@ return [
 
 	// Contact.
 	'Tell us about your workforce, facility or security requirements. Our team will discuss your needs and the appropriate service scope.' => 'أخبرونا بمتطلباتكم من القوى العاملة أو المرافق أو الأمن، وسيناقش فريقنا معكم احتياجاتكم ونطاق الخدمة المناسب.',
-	'Send a business enquiry'                    => 'أرسل استفسارًا تجاريًا',
+	'Send an enquiry'                            => 'أرسل استفسارًا',
 	'Select a service'                           => 'اختر خدمة',
 	'Submit Enquiry'                             => 'إرسال الاستفسار',
 	'UAE offices'                                => 'مكاتبنا في دولة الإمارات',

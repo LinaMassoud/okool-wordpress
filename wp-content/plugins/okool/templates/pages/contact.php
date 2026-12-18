@@ -48,7 +48,7 @@ get_header();
 		<span class="about-surface" aria-hidden="true"></span>
 		<div class="wrap contact-body__grid">
 			<form class="about-glass contact-form" id="enquiry" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-				<h2><?php esc_html_e( 'Send a business enquiry', 'okool' ); ?></h2>
+				<h2><?php esc_html_e( 'Send an enquiry', 'okool' ); ?></h2>
 
 				<?php if ( $notice ) : ?>
 					<p class="contact-notice contact-notice--<?php echo esc_attr( $notice['type'] ); ?>" role="<?php echo 'success' === $notice['type'] ? 'status' : 'alert'; ?>">
